@@ -7,12 +7,22 @@ const apiBase = normalizedApiBase.startsWith('/') || normalizedApiBase.endsWith(
   ? normalizedApiBase
   : `${normalizedApiBase}/api`
 
+const publicAuthPaths = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/mfa/setup',
+  '/auth/mfa/verify',
+])
+
 export const api = axios.create({
   baseURL: apiBase,
   headers: { 'Content-Type': 'application/json' },
 })
 
 api.interceptors.request.use((config) => {
+  const requestPath = (config.url ?? '').split('?')[0].replace(/\/$/, '')
+  if (publicAuthPaths.has(requestPath)) return config
+
   const auth = getStoredAuth()
   if (auth?.token) {
     config.headers.Authorization = `Bearer ${auth.token}`

@@ -68,6 +68,24 @@ describe('registration flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Registration failed. Please try again.')
   })
 
+  it('explains a registration forbidden response as a frontend-origin configuration issue', async () => {
+    registerMock.mockRejectedValue(Object.assign(new Error('forbidden'), {
+      isAxiosError: true,
+      response: { status: 403, data: '' },
+    }))
+    const user = userEvent.setup(); renderRegister(); await fillAndSubmit(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check that the API Gateway allows this frontend origin.')
+  })
+
+  it('shows structured backend field validation errors', async () => {
+    registerMock.mockRejectedValue(Object.assign(new Error('invalid'), {
+      isAxiosError: true,
+      response: { status: 400, data: { validationErrors: { email: 'must be valid' } } },
+    }))
+    const user = userEvent.setup(); renderRegister(); await fillAndSubmit(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('email: must be valid')
+  })
+
   it('shows a connection-specific error when the server cannot be reached', async () => {
     registerMock.mockRejectedValue(Object.assign(new Error('offline'), { isAxiosError: true, request: {} }))
     const user = userEvent.setup(); renderRegister(); await fillAndSubmit(user)

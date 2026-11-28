@@ -31,7 +31,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers("/api/auth/login").permitAll()
                     .requestMatchers("/api/auth/register").permitAll()
-                    .requestMatchers("/api/auth/mfa/**").permitAll()
+                    .requestMatchers("/api/auth/refresh").permitAll()
+                    .requestMatchers("/api/auth/mfa/setup", "/api/auth/mfa/verify").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                     // Internal existence check used by Attendance/Result Feign clients.
                     // The Feign interceptor forwards the caller's JWT.

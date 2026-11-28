@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,6 +107,60 @@ public class AuthController {
         user.setStatus("ACTIVE");
         studentRepository.save(user);
         return ResponseEntity.status(HttpStatus.CREATED).body("Account created. You can now sign in.");
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refresh(
+            @RequestBody(required = false) java.util.Map<String, String> request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String token = null;
+        if (request != null && request.containsKey("token")) {
+            token = request.get("token");
+        }
+        if ((token == null || token.isBlank()) && authHeader != null && authHeader.startsWith("Bearer ")) {
+            token = authHeader.substring(7);
+        }
+        if (token == null || token.isBlank()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Token is required for refresh");
+        }
+        try {
+            String newToken = jwtUtil.refreshToken(token.trim());
+            String email = jwtUtil.extractUsername(newToken);
+            String role = jwtUtil.extractRole(newToken);
+
+            Student user = studentRepository.findByEmail(email).orElse(null);
+            if (user != null && "INACTIVE".equalsIgnoreCase(user.getStatus())) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("User account is inactive");
+            }
+
+            return ResponseEntity.ok(new LoginResponse(newToken, "Bearer", email, role));
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid or expired token");
+        }
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<?> changePassword(
+            @RequestBody java.util.Map<String, String> payload,
+            org.springframework.security.core.Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Authentication required");
+        }
+        String oldPassword = payload.get("oldPassword");
+        String newPassword = payload.get("newPassword");
+        if (oldPassword == null || newPassword == null || newPassword.length() < 8) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("New password must be at least 8 characters long");
+        }
+        Student student = studentRepository.findByEmail(authentication.getName()).orElse(null);
+        if (student == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User account not found");
+        }
+        if (!passwordEncoder.matches(oldPassword, student.getPassword())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Current password is incorrect");
+        }
+        student.setPassword(passwordEncoder.encode(newPassword));
+        studentRepository.save(student);
+        return ResponseEntity.ok(java.util.Map.of("message", "Password changed successfully"));
     }
 
     private <T> T callFaculty(java.util.function.Supplier<T> action) {

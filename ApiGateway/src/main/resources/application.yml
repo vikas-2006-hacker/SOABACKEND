@@ -18,7 +18,7 @@ spring:
         cors-configurations:
           '[/**]':
             allowedOrigins:
-              - "${FRONTEND_ORIGIN:http://localhost:5173}"
+              - "${FRONTEND_ORIGIN:http://127.0.0.1:5173}"
             allowedMethods:
               - GET
               - POST
@@ -106,6 +106,53 @@ spring:
           predicates:
             - Path=/api/results/**
 
+        # ── OpenAPI / Swagger Microservice Aggregation Routes ────────
+        - id: student-swagger-docs-route
+          uri: lb://STUDENT-SERVICE
+          predicates:
+            - Path=/v3/api-docs/student
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: faculty-swagger-docs-route
+          uri: lb://FACULTY-SERVICE
+          predicates:
+            - Path=/v3/api-docs/faculty
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: attendance-swagger-docs-route
+          uri: lb://ATTENDANCE-SERVICE
+          predicates:
+            - Path=/v3/api-docs/attendance
+          filters:
+            - SetPath=/v3/api-docs
+
+        - id: result-swagger-docs-route
+          uri: lb://RESULT-SERVICE
+          predicates:
+            - Path=/v3/api-docs/result
+          filters:
+            - SetPath=/v3/api-docs
+
+# Springdoc OpenAPI Aggregator
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    urls:
+      - name: Student Information Service
+        url: /v3/api-docs/student
+      - name: Faculty Service
+        url: /v3/api-docs/faculty
+      - name: Attendance Service
+        url: /v3/api-docs/attendance
+      - name: Result Service
+        url: /v3/api-docs/result
+
 # Eureka configuration
 eureka:
   client:
@@ -125,7 +172,7 @@ logging:
 
 # JWT configuration (must match Studentinformation)
 jwt:
-  secret: ${JWT_SECRET:}
+  secret: ${JWT_SECRET:+/UfVVcuEFaNc0SyoQX8HyQ00OEv7jZBchlvvif7vm4XxXovRTa4kN3YoYT54c3S}
 
 management:
   endpoints:

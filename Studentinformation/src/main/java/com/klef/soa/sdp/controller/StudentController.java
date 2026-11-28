@@ -139,51 +139,53 @@ public class StudentController {
     @GetMapping
     @Operation(
         summary = "Get all students",
-        description = "Retrieves all students with optional department and status filters."
+        description = "Retrieves all students with optional department, status, and pagination filters."
     )
-    public ResponseEntity<List<Student>> getAllStudents(
+    public ResponseEntity<?> getAllStudents(
             @RequestParam(required = false) String department,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             org.springframework.security.core.Authentication authentication) {
 
+        List<Student> results;
         if (hasRole(authentication, "FACULTY")) {
-            List<Student> mapped = academicStructureService.getFacultyStudents(authentication.getName(), null).stream()
+            results = academicStructureService.getFacultyStudents(authentication.getName(), null).stream()
                     .filter(student -> "STUDENT".equalsIgnoreCase(student.getRole()))
                     .filter(student -> department == null || department.isBlank() || student.getDepartment().equalsIgnoreCase(department))
-                    .filter(student -> status == null || status.isBlank() || student.getStatus().equalsIgnoreCase(status))
+                    .filter(student -> status != null ? student.getStatus().equalsIgnoreCase(status) : !"INACTIVE".equalsIgnoreCase(student.getStatus()))
                     .toList();
-            return ResponseEntity.ok(mapped);
-        }
-
-        if (department != null && status != null) {
-
-            return ResponseEntity.ok(
-                studentService.getStudentsByDepartmentAndStatus(
-                    department,
-                    status
-                )
-            );
-
+        } else if (department != null && status != null) {
+            results = studentService.getStudentsByDepartmentAndStatus(department, status);
         } else if (department != null) {
-
-            return ResponseEntity.ok(
-                studentService.getStudentsByDepartment(
-                    department
-                )
-            );
-
+            results = studentService.getStudentsByDepartment(department).stream()
+                    .filter(student -> !"INACTIVE".equalsIgnoreCase(student.getStatus()))
+                    .toList();
         } else if (status != null) {
-
-            return ResponseEntity.ok(
-                studentService.getStudentsByStatus(
-                    status
-                )
-            );
+            results = studentService.getStudentsByStatus(status);
+        } else {
+            results = studentService.getAllStudents().stream()
+                    .filter(student -> !"INACTIVE".equalsIgnoreCase(student.getStatus()))
+                    .toList();
         }
 
-        return ResponseEntity.ok(
-            studentService.getAllStudents()
-        );
+        if (page != null || size != null) {
+            int p = (page != null && page >= 0) ? page : 0;
+            int s = (size != null && size > 0) ? size : 10;
+            int fromIndex = Math.min(p * s, results.size());
+            int toIndex = Math.min(fromIndex + s, results.size());
+            List<Student> content = results.subList(fromIndex, toIndex);
+            int totalPages = s > 0 ? (int) Math.ceil((double) results.size() / s) : 0;
+            return ResponseEntity.ok(Map.of(
+                    "content", content,
+                    "page", p,
+                    "size", s,
+                    "totalElements", results.size(),
+                    "totalPages", totalPages
+            ));
+        }
+
+        return ResponseEntity.ok(results);
     }
 
 
@@ -344,10 +346,21 @@ public class StudentController {
     @DeleteMapping("/{id}")
     @Operation(
         summary = "Delete student",
-        description = "Removes a student profile from the system."
+        description = "Removes or soft-deletes a student profile from the system."
     )
     public ResponseEntity<Map<String, String>> deleteStudent(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean soft) {
+
+        if (soft) {
+            studentService.updateStudentStatus(id, "INACTIVE");
+            return ResponseEntity.ok(
+                Map.of(
+                    "message",
+                    "Student profile soft-deleted (status set to INACTIVE) successfully for ID: " + id
+                )
+            );
+        }
 
         studentService.deleteStudent(id);
 

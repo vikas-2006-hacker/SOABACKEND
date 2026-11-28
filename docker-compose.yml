@@ -1,0 +1,274 @@
+
+services:
+  # ── PostgreSQL Database Engine ──
+  postgres:
+    image: postgres:16-alpine
+    container_name: campuscore-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    ports:
+      - "127.0.0.1:5433:5432"
+    networks:
+      campuscore-net:
+        aliases:
+          - postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d studentdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ── Eureka Service Discovery Server ──
+  eureka-server:
+    build:
+      context: ./EurekaServer
+      dockerfile: Dockerfile
+    container_name: campuscore-eureka
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8761"
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+      JAVA_TOOL_OPTIONS: >-
+        -Xms64m -Xmx128m
+        -XX:+UseContainerSupport
+        -XX:+TieredCompilation
+        -XX:TieredStopAtLevel=1
+    networks:
+      campuscore-net:
+        aliases:
+          - eureka-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8761/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+
+  # ── Student Information Microservice ──
+  student-service:
+    build:
+      context: ./Studentinformation
+      dockerfile: Dockerfile
+    container_name: campuscore-student
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8082"
+      STUDENT_DATABASE_URL: jdbc:postgresql://postgres:5432/studentdb
+      STUDENT_DATABASE_USERNAME: ${POSTGRES_USER:-postgres}
+      STUDENT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      EUREKA_HOSTPORT: eureka-server:8761
+      EUREKA_INSTANCE_HOSTNAME: student-service
+      JWT_SECRET: ${JWT_SECRET}
+      JAVA_TOOL_OPTIONS: >-
+        -Xms128m -Xmx224m
+        -XX:+UseContainerSupport
+        -XX:+TieredCompilation
+        -XX:TieredStopAtLevel=1
+    networks:
+      campuscore-net:
+        aliases:
+          - student-service
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8082/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+
+  # ── Faculty Account & MFA Microservice ──
+  faculty-service:
+    build:
+      context: ./FacultyService
+      dockerfile: Dockerfile
+    container_name: campuscore-faculty
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8085"
+      FACULTY_DATABASE_URL: jdbc:postgresql://postgres:5432/facultydb
+      FACULTY_DATABASE_USERNAME: ${POSTGRES_USER:-postgres}
+      FACULTY_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      EUREKA_HOSTPORT: eureka-server:8761
+      EUREKA_INSTANCE_HOSTNAME: faculty-service
+      JWT_SECRET: ${JWT_SECRET}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
+      JAVA_TOOL_OPTIONS: >-
+        -Xms112m -Xmx192m
+        -XX:+UseContainerSupport
+        -XX:+TieredCompilation
+        -XX:TieredStopAtLevel=1
+    networks:
+      campuscore-net:
+        aliases:
+          - faculty-service
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8085/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+
+  # ── Attendance Tracking Microservice ──
+  attendance-service:
+    build:
+      context: ./Attendenceservice
+      dockerfile: Dockerfile
+    container_name: campuscore-attendance
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8083"
+      ATTENDANCE_DATABASE_URL: jdbc:postgresql://postgres:5432/Attendencedb
+      ATTENDANCE_DATABASE_USERNAME: ${POSTGRES_USER:-postgres}
+      ATTENDANCE_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      EUREKA_HOSTPORT: eureka-server:8761
+      EUREKA_INSTANCE_HOSTNAME: attendance-service
+      JWT_SECRET: ${JWT_SECRET}
+      JAVA_TOOL_OPTIONS: >-
+        -Xms112m -Xmx192m
+        -XX:+UseContainerSupport
+        -XX:+TieredCompilation
+        -XX:TieredStopAtLevel=1
+    networks:
+      campuscore-net:
+        aliases:
+          - attendance-service
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8083/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+
+  # ── Result & Evaluation Microservice ──
+  result-service:
+    build:
+      context: ./Resultservice
+      dockerfile: Dockerfile
+    container_name: campuscore-result
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8084"
+      RESULT_DATABASE_URL: jdbc:postgresql://postgres:5432/Resultdb
+      RESULT_DATABASE_USERNAME: ${POSTGRES_USER:-postgres}
+      RESULT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      EUREKA_HOSTPORT: eureka-server:8761
+      EUREKA_INSTANCE_HOSTNAME: result-service
+      JWT_SECRET: ${JWT_SECRET}
+      JAVA_TOOL_OPTIONS: >-
+        -Xms112m -Xmx192m
+        -XX:+UseContainerSupport
+        -XX:+TieredCompilation
+        -XX:TieredStopAtLevel=1
+    networks:
+      campuscore-net:
+        aliases:
+          - result-service
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8084/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+
+  # ── API Gateway ──
+  api-gateway:
+    build:
+      context: ./ApiGateway
+      dockerfile: Dockerfile
+    container_name: campuscore-gateway
+    restart: unless-stopped
+    depends_on:
+      eureka-server:
+        condition: service_started
+      student-service:
+        condition: service_started
+      faculty-service:
+        condition: service_started
+      attendance-service:
+        condition: service_started
+      result-service:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8080"
+      EUREKA_HOSTPORT: eureka-server:8761
+      EUREKA_INSTANCE_HOSTNAME: api-gateway
+      JWT_SECRET: ${JWT_SECRET}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost}
+      JAVA_TOOL_OPTIONS: >-
+        -Xms96m -Xmx160m
+        -XX:+UseContainerSupport
+        -XX:+TieredCompilation
+        -XX:TieredStopAtLevel=1
+    networks:
+      campuscore-net:
+        aliases:
+          - api-gateway
+          - campuscore-gateway
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  # ── Nginx Reverse Proxy ──
+  reverse-proxy:
+    image: nginx:1.27-alpine
+    container_name: campuscore-proxy
+    restart: unless-stopped
+    depends_on:
+      api-gateway:
+        condition: service_started
+    ports:
+      - "${PORT:-80}:80"
+    volumes:
+      - ./FRONTEND/dist:/usr/share/nginx/html:ro
+      - ./docker/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - campuscore-net
+
+networks:
+  campuscore-net:
+    name: campuscore-net
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: campuscore_postgres_data

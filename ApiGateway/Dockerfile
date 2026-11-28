@@ -8,6 +8,6 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /workspace/target/ApiGateway-0.0.1-SNAPSHOT.jar /app/app.jar
 ENV SERVER_ADDRESS=0.0.0.0 SERVER_PORT=8080
-EXPOSE 10000
+EXPOSE 8080
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

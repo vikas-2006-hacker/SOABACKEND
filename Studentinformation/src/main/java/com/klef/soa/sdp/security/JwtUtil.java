@@ -93,6 +93,16 @@ public class JwtUtil {
     }
 
     /**
+     * Refresh an existing JWT token by creating a new token with the same subject and role.
+     */
+    public String refreshToken(String token) {
+        Claims claims = extractAllClaims(token);
+        String email = claims.getSubject();
+        String role = claims.get("role", String.class);
+        return generateToken(email, role);
+    }
+
+    /**
      * Parse and verify JWT.
      */
     private Claims extractAllClaims(String token) {

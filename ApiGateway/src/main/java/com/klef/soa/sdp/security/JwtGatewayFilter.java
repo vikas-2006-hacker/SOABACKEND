@@ -3,6 +3,7 @@ package com.klef.soa.sdp.security;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -24,14 +25,18 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     @Value("${jwt.secret}")
     private String secret;
 
-    private static final List<String> PUBLIC_PATHS = List.of(
+    private static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
             "/api/auth/login",
             "/api/auth/register",
-            "/api/auth/mfa/",
-            "/swagger-ui",
-            "/v3/api-docs",
-            "/fallback",
-            "/actuator/health"
+            "/api/auth/refresh",
+            "/api/auth/mfa/setup",
+            "/api/auth/mfa/verify"
+    );
+
+    private static final List<String> PUBLIC_PREFIXES = List.of(
+            "/swagger-ui/",
+            "/v3/api-docs/",
+            "/actuator/health/"
     );
 
     @Override
@@ -42,7 +47,12 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
 
-        if (PUBLIC_PATHS.stream().anyMatch(path::startsWith)) {
+        if (PUBLIC_AUTH_PATHS.contains(path)
+                || "/swagger-ui.html".equals(path)
+                || "/v3/api-docs".equals(path)
+                || "/fallback".equals(path)
+                || "/actuator/health".equals(path)
+                || PUBLIC_PREFIXES.stream().anyMatch(path::startsWith)) {
             return chain.filter(exchange);
         }
 

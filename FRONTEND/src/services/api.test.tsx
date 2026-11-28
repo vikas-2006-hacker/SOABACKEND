@@ -16,6 +16,30 @@ afterEach(() => {
 })
 
 describe('API authentication and errors', () => {
+  it('does not attach a stored bearer token to public auth endpoints', async () => {
+    const token = createToken()
+    localStorage.setItem('edupulse.auth', JSON.stringify({
+      token,
+      user: { email: 'student@example.edu', role: 'STUDENT' },
+    }))
+    const observed: Array<{ path: string; authorization: unknown }> = []
+    const adapter = async (config: InternalAxiosRequestConfig) => {
+      observed.push({ path: config.url ?? '', authorization: config.headers.Authorization })
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config }
+    }
+
+    for (const path of ['/auth/login', '/auth/register', '/auth/mfa/setup', '/auth/mfa/verify']) {
+      await api.post(path, {}, { adapter })
+    }
+
+    expect(observed).toEqual([
+      { path: '/auth/login', authorization: undefined },
+      { path: '/auth/register', authorization: undefined },
+      { path: '/auth/mfa/setup', authorization: undefined },
+      { path: '/auth/mfa/verify', authorization: undefined },
+    ])
+  })
+
   it('attaches the bearer token and clears the session on a 401 response', async () => {
     const token = createToken()
     localStorage.setItem('edupulse.auth', JSON.stringify({
